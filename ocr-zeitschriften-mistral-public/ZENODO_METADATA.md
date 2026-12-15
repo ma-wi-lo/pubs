@@ -17,10 +17,10 @@ A Jupyter-based batch OCR pipeline for processing scanned documents (PDF) and im
 
 New in 3.0.0
 
-* PDFs are no longer stored at Mistral: they are sent inside the OCR request (Base64) instead of being uploaded to the Mistral Files API
 * Change at Mistral: Mistral used to offer Zero Data Retention (ZDR) for its OCR by default, and earlier versions of this pipeline relied on that. Mistral has since changed this without notifying us: ZDR now has to be requested (pay-as-you-go only, at Mistral's discretion) and does not cover files uploaded via the Files API
+* Our response - no files left at Mistral: PDFs are now sent inside the OCR request (Base64) instead of being uploaded to the Mistral Files API
+* Splitting by size: to fit into these requests, large PDFs are now split by size as well as by page count; files processed with earlier versions are still recognised
 * Important for users of version 2.1.0 or earlier: those versions sent PDFs via the Mistral Files API, where they remain until you delete them. The included script mistral_files.py lists and deletes them
-* Large PDFs are now split by size as well as by page count; files processed with earlier versions are still recognised
 
 Features
 
@@ -70,10 +70,10 @@ Cost
 
 **Version notes (3.0.0)**:
 ```
-- PDFs are sent as Base64 inside the OCR request; no upload to the Mistral Files API any more
-- mistral_files.py: list and delete PDFs that versions up to 2.1.0 left in the Mistral workspace
 - Change at Mistral: Zero Data Retention, formerly offered for OCR by default, now has to be requested
+- Our response: PDFs are sent as Base64 inside the OCR request; no upload to the Mistral Files API any more
 - Large PDFs are split by size as well as by page count
+- mistral_files.py: list and delete PDFs that versions up to 2.1.0 left in the Mistral workspace
 ```
 
 **Upload Type**: `Software`
