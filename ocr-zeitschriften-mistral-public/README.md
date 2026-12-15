@@ -11,9 +11,10 @@ This repository provides a complete, reproducible workflow for converting scanne
 
 ## What's New in 3.0.0
 
-- **PDFs are no longer stored at Mistral**: they are sent inside the OCR request (Base64) instead of being uploaded to the Mistral Files API, where earlier versions left them indefinitely. **If you used version 2.1.0 or earlier with PDFs, see [Data Protection](#data-protection-what-happens-to-your-files)** to find and delete these files.
 - **Change at Mistral**: Mistral used to offer Zero Data Retention (ZDR) for its OCR by default, and earlier versions of this pipeline relied on that. Mistral has since changed this without notifying us: ZDR now has to be requested (pay-as-you-go only, at Mistral's discretion) and does not cover files uploaded via the Files API.
-- **Large PDFs are split by size as well as by page count**, so every part stays within Mistral's 50 MB limit. Parts are named after their pages (`{name}_p0001-0120`). Files processed with earlier versions (`{name}_chunk1`, ...) are still recognised and not processed again.
+- **Our response - no files left at Mistral**: PDFs are now sent inside the OCR request (Base64) instead of being uploaded to the Mistral Files API.
+- **Splitting by size**: to fit into these requests, large PDFs are now split by size as well as by page count, so every part stays within Mistral's 50 MB limit. Parts are named after their pages (`{name}_p0001-0120`). Files processed with earlier versions (`{name}_chunk1`, ...) are still recognised and not processed again.
+- **Important for users of version 2.1.0 or earlier**: those versions sent PDFs via the Mistral Files API, where they remain until you delete them. See [Data Protection](#data-protection-what-happens-to-your-files) to find and delete these files.
 
 ## What's New in 2.1.0
 
