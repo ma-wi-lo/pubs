@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document describes the interaction with the Mistral OCR API (`mistral-ocr-latest`) and the post-processing steps for structured text extraction from historical print periodicals.
+This document describes the interaction with the Mistral OCR API (OCR 4, pinned model `mistral-ocr-4-1`) and the post-processing steps for structured text extraction from historical print periodicals.
 
 ---
 
@@ -11,10 +11,12 @@ This document describes the interaction with the Mistral OCR API (`mistral-ocr-l
 ### API Specifications
 
 - **Endpoint**: `client.ocr.process()`
-- **Model**: `mistral-ocr-latest`
+- **Model**: `mistral-ocr-4-1` (pinned; no `-latest` alias for reproducibility). `mistral-ocr-4-0` has been retired by Mistral; if the pinned version is retired again, Cell 1 lists the available OCR models and asks for a replacement (`resolve_ocr_model()` in `utils.py`)
+- **SDK**: `mistralai>=2.7.0` (v2 import path: `from mistralai.client import Mistral`)
 - **Type**: Dedicated OCR API (not Chat/Vision API)
-- **Input**: PDF files (via signed URL) or images (via Base64 Data-URI)
-- **Output**: Structured response with `pages[]` containing `.markdown` per page
+- **Input**: PDF files or images, both as Base64 Data-URI inside the request
+- **Limits**: 50 MB and 1000 pages per document
+- **Output**: Structured response with `pages[]` containing `.markdown` per page, plus (OCR 4) `.confidence_scores` and `.blocks`
 
 ### Key Difference from Chat API
 
@@ -28,53 +30,40 @@ The OCR API is a **dedicated document processing endpoint**:
 
 ## API Workflow
 
-### Step 1: File Upload (PDFs only)
+### Step 1: Encode the PDF
 
 ```python
-from mistralai import Mistral
+import base64
+from mistralai.client import Mistral  # SDK v2 import path
 
 client = Mistral(api_key=MISTRAL_API_KEY)
 
-# Upload PDF to Mistral Files API
+# The PDF goes into the request itself. It is deliberately not uploaded with
+# client.files.upload(): the Files API keeps files until they are deleted,
+# and Zero Data Retention does not cover it.
 with open(pdf_path, 'rb') as f:
-    uploaded_file = client.files.upload(
-        file={
-            "file_name": Path(pdf_path).name,
-            "content": f
-        },
-        purpose="ocr"
-    )
+    data = base64.b64encode(f.read()).decode('utf-8')
 
-print(f"Uploaded: {uploaded_file.id}")
+document_url = f"data:application/pdf;base64,{data}"
 ```
 
-### Step 2: Get Signed URL
+### Step 2: OCR Processing
 
 ```python
-# Get temporary signed URL (valid for 1 hour)
-signed_url_response = client.files.get_signed_url(
-    file_id=uploaded_file.id,
-    expiry=1  # Hours
-)
-
-document_url = signed_url_response.url
-```
-
-### Step 3: OCR Processing
-
-```python
-# Process document with OCR API
+# Process document with OCR API (OCR 4 features)
 response = client.ocr.process(
-    model="mistral-ocr-latest",
+    model="mistral-ocr-4-1",
     document={
         "type": "document_url",
         "document_url": document_url
     },
-    include_image_base64=True  # Include embedded images
+    include_image_base64=True,             # Include embedded images
+    confidence_scores_granularity="page",  # 'page', 'word' or None (off)
+    include_blocks=False                   # True: layout blocks with bboxes
 )
 ```
 
-### Step 4: Extract Results
+### Step 3: Extract Results
 
 ```python
 # Response structure
@@ -82,13 +71,28 @@ for page in response.pages:
     page_number = page.index + 1  # 0-indexed
     markdown_content = page.markdown
     # Optional: page.images (if include_image_base64=True)
+
+    # OCR 4: API confidence scores (if requested)
+    if page.confidence_scores:
+        avg = page.confidence_scores.average_page_confidence_score
+        low = page.confidence_scores.minimum_page_confidence_score
+        # word-level: page.confidence_scores.word_confidence_scores
+
+    # OCR 4: typed layout blocks (if include_blocks=True)
+    if page.blocks:
+        for block in page.blocks:
+            # block.type: title | text | caption | table | list |
+            #             references | footer | header | equation |
+            #             code | signature | image | aside_text
+            # block.content, block.top_left_x/y, block.bottom_right_x/y
+            pass
 ```
 
 ---
 
 ## Image Processing (JPG/PNG)
 
-For single images, use Base64 Data-URI instead of file upload:
+Images are sent the same way, with `image_url` instead of `document_url`:
 
 ```python
 import base64
@@ -107,7 +111,7 @@ media_type = mime_types[Path(image_path).suffix.lower()]
 
 # Process with OCR API
 response = client.ocr.process(
-    model="mistral-ocr-latest",
+    model="mistral-ocr-4-1",
     document={
         "type": "image_url",
         "image_url": f"data:{media_type};base64,{base64_data}"
@@ -123,10 +127,10 @@ response = client.ocr.process(
 
 ```python
 response.pages  # List of Page objects
-response.model  # Actual model used (e.g., "mistral-ocr-2512")
+response.model  # Actual model used (e.g., "mistral-ocr-4-1")
 ```
 
-**Important:** When using `mistral-ocr-latest`, the `response.model` field reveals the actual model version. This is logged and saved in metadata for reproducibility.
+**Important:** The `response.model` field records the model that actually processed the document; it is logged and saved in metadata. Since the model is pinned (`mistral-ocr-4-1`), it should always match the configured model.
 
 ### Page Object
 
@@ -135,6 +139,9 @@ response.model  # Actual model used (e.g., "mistral-ocr-2512")
 | `index` | int | Page number (0-indexed) |
 | `markdown` | str | OCR text in Markdown format |
 | `images` | list | Embedded images (if requested) |
+| `confidence_scores` | object \| None | OCR 4: `average_page_confidence_score`, `minimum_page_confidence_score`, optional `word_confidence_scores` |
+| `blocks` | list \| None | OCR 4: typed layout blocks with bounding boxes (if `include_blocks=True`) |
+| `dimensions` | object \| None | Page dimensions (dpi, width, height) — reference frame for block coordinates |
 
 ### Example Output
 
@@ -278,7 +285,20 @@ def extract_metadata_from_markdown(markdown: str) -> dict:
 
 ## Quality Assurance
 
-### Confidence Score Calculation
+### Primary: API Confidence Scores (OCR 4)
+
+The pipeline uses the model's own confidence scores as primary quality signal
+(requested via `confidence_scores_granularity`, default `page`):
+
+- **Document score**: mean of per-page average scores → `confidence` (DB), `api_confidence.average` (metadata)
+- **Worst page**: minimum of per-page minimum scores → `api_confidence_min` (DB) — flags re-scan candidates
+- **Per-page scores**: always saved as `{pdf_id}_confidence.json` sidecar (kept out of `_metadata.json` — the array dominates the file for long documents)
+- **Word level** (optional, `word` granularity): included in the same sidecar for targeted post-correction
+
+The heuristic score below is additionally computed and stored as
+`confidence_heuristic`.
+
+### Secondary: Heuristic Confidence Score
 
 ```python
 def calculate_ocr_confidence(markdown: str, metadata: dict) -> float:
@@ -407,9 +427,11 @@ def process_pdf_with_retry(
 ### File Naming
 
 ```
-{pdf_stem}.md           # Markdown with structure
-{pdf_stem}.txt          # Plain text
-{pdf_stem}_metadata.json  # Extracted metadata
+{pdf_stem}.md                # Markdown with structure
+{pdf_stem}.txt               # Plain text
+{pdf_stem}_metadata.json     # Extracted metadata (incl. api_confidence)
+{pdf_stem}_confidence.json   # OCR 4: per-page scores (word-level if granularity=word)
+{pdf_stem}_blocks.json       # OCR 4: layout blocks (if OCR_INCLUDE_BLOCKS=true)
 ```
 
 ### Save Results
@@ -456,10 +478,8 @@ def save_ocr_results(
            │
            ▼
 ┌─────────────────────┐
-│  PDF?               │
-│  ├─ Yes → Upload    │
-│  │        → Signed URL
-│  └─ No  → Base64    │
+│  Base64 data URI    │
+│  (no file upload)   │
 └──────────┬──────────┘
            │
            ▼
@@ -550,5 +570,5 @@ for page in response.pages:
 
 ---
 
-**Last Updated**: 2025-12-20
-**Version**: 1.2.0
+**Last Updated**: 2026-12-15
+**Version**: 3.0.0

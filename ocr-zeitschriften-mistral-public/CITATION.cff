@@ -2,9 +2,9 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 type: software
 title: "OCR Pipeline for Historical Print Periodicals using Mistral AI"
-version: 1.0.2
-date-released: 2025-11-16
-abstract: "A Jupyter-based OCR pipeline for batch processing scanned historical periodicals using the Mistral OCR Vision API. Features include structured text extraction with layout preservation, automatic PDF splitting for large files, SQLite checkpoint system for resumability, and multiple output formats (Markdown, Plain Text, JSON)."
+version: 3.0.0
+date-released: 2026-12-15
+abstract: "A Jupyter-based OCR pipeline for batch processing scanned historical periodicals using the Mistral OCR API, pinned to OCR 4 (mistral-ocr-4-1), with a fallback that lets the user choose a currently available model when the pinned version is retired, and a Tesseract cross-check that detects hallucinated text in the Mistral output (e.g. on blank pages). Features include structured text extraction with layout preservation, API confidence scores (page-level and word-level), optional layout-block extraction with bounding boxes, automatic PDF splitting for large files, SQLite checkpoint system for resumability, and multiple output formats (Markdown, Plain Text, JSON)."
 repository-code: "https://github.com/ma-wi-lo/pubs"
 license: MIT
 keywords:
@@ -15,6 +15,8 @@ keywords:
   - Mistral AI
   - Jupyter Notebook
   - Python
+  - Tesseract
+  - Hallucination Detection
   - Document Analysis
   - Text Extraction
   - Reproducible Research
@@ -35,7 +37,15 @@ references:
     authors:
       - name: "Mistral AI"
     url: "https://mistral.ai/"
+  - type: software
+    title: "Tesseract OCR"
+    authors:
+      - name: "Tesseract OCR contributors"
+    url: "https://github.com/tesseract-ocr/tesseract"
 identifiers:
   - type: doi
+    value: "10.5281/zenodo.25255219"
+    description: "Zenodo DOI of version 3.0.0"
+  - type: doi
     value: "10.5281/zenodo.17631912"
-    description: "Zenodo DOI (to be assigned upon publication)"
+    description: "Zenodo concept DOI (always resolves to the latest version)"

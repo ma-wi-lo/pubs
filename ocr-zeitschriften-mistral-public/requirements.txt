@@ -1,7 +1,7 @@
 # OCR-Zeitschriften-Mistral Requirements
 
-# Mistral AI SDK
-mistralai>=1.0.0
+# Mistral AI SDK (v2: import path is mistralai.client; OCR 4 parameters)
+mistralai>=2.7.0
 
 # Image Processing
 Pillow>=10.0.0
@@ -9,6 +9,11 @@ pdf2image>=1.16.0
 
 # PDF Handling (Alternative)
 PyMuPDF>=1.23.0
+
+# Tesseract cross-check (notebooks/tesseract_crosscheck.ipynb);
+# also needs the Tesseract program with German language data
+pytesseract>=0.3.10
+ipywidgets>=8.0
 
 # Data Management
 pandas>=2.0.0
