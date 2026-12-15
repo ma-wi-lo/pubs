@@ -13,25 +13,68 @@ OCR Pipeline for Historical Print Periodicals using Mistral AI
 
 **Description**:
 ```
-A Jupyter-based OCR pipeline for batch processing scanned historical periodicals using the Mistral OCR Vision API. This reproducible workflow converts multi-page PDFs and images into structured, searchable text documents while preserving layout structure (headings, paragraphs, footnotes).
+A Jupyter-based batch OCR pipeline for processing scanned documents (PDF) and images (PNG, JPEG) using the Mistral OCR API, pinned to OCR 4 (mistral-ocr-4-1) for reproducible corpus processing, with a Tesseract cross-check that detects hallucinated text in the OCR output. Designed for historical print periodicals; handles printed text, forms, tables, and (with limitations) handwritten content (modern scripts; historical German scripts like Kurrent remain challenging - a separate pipeline is planned).
 
-Key features include:
-- Structured OCR with Markdown formatting
-- Automatic PDF splitting for large files (>50 MB or >1000 pages)
-- SQLite-based checkpoint system for resumable processing
-- Robust error handling with exponential backoff retry logic
-- Multiple output formats: Markdown (.md), Plain Text (.txt), and JSON metadata
-- Batch processing with progress tracking and cost estimation
+New in 3.0.0
 
-Designed for researchers and digital humanities practitioners working with historical periodicals, newspaper archives, magazine collections, and academic journals.
+* PDFs are no longer stored at Mistral: they are sent inside the OCR request (Base64) instead of being uploaded to the Mistral Files API
+* Change at Mistral: Mistral used to offer Zero Data Retention (ZDR) for its OCR by default, and earlier versions of this pipeline relied on that. Mistral has since changed this without notifying us: ZDR now has to be requested (pay-as-you-go only, at Mistral's discretion) and does not cover files uploaded via the Files API
+* Important for users of version 2.1.0 or earlier: those versions sent PDFs via the Mistral Files API, where they remain until you delete them. The included script mistral_files.py lists and deletes them
+* Large PDFs are now split by size as well as by page count; files processed with earlier versions are still recognised
 
-Technical stack: Python 3.8+, Jupyter Notebook, Mistral AI SDK, PyMuPDF, Pillow, SQLite
-License: MIT
+Features
+
+* Structured text extraction (headings, paragraphs, footnotes) in Markdown format
+* API confidence scores per page (default) or per word (optional), with per-page details in a JSON sidecar
+* Optional layout-block extraction: typed blocks (title, text, caption, table, ...) with bounding boxes
+* Pinned model version with a fallback if Mistral retires it - a corpus is never processed with silently changing model versions
+* Tesseract cross-check with manual review in the notebook: detects text that Mistral OCR invents, above all on blank pages
+* Automatic PDF splitting for large documents (>45 MB or >1000 pages)
+* SQLite checkpoint system for resumable processing
+* No files left in the Mistral workspace: PDFs and images are sent inside the request
+* Multilingual OCR support (Mistral OCR 4 covers 170 languages)
+
+Quick Setup
+
+1. Open the repository in a Jupyter-compatible environment (e.g., VSCode with Jupyter extension)
+2. Get a Mistral API key from console.mistral.ai
+3. Rename .env.template to .env and add your API key
+4. Place your documents (PDF) or images (PNG, JPEG) in data/input/
+5. Run notebooks/ocr_pipeline.ipynb
+6. Optional: install Tesseract with German language data and run notebooks/tesseract_crosscheck.ipynb to check the results for hallucinations
+
+Output
+
+* Markdown files with preserved document structure
+* Plain text files for downstream processing
+* JSON metadata (model version, confidence scores, page count) plus optional sidecars for per-page confidence details and layout blocks
+* Cross-check: page table, per-document reports, and cleaned copies of the texts with hallucinated pages removed (original output is never modified)
+
+Data protection
+
+* Scans are processed on Mistral's servers. Without ZDR, Mistral may retain inputs and outputs; clarify this before processing personal or otherwise protected material
+
+Cost
+
+* Experiment accounts available without cost via console.mistral.ai
+* $4 USD per 1000 pages (Mistral OCR 4 API, as of June 2026)
+* Tesseract cross-check runs locally without API costs
+* Requires mistralai>=2.7.0 (Python SDK v2); the cross-check additionally requires Tesseract, pytesseract and ipywidgets
 ```
 
-**Version**: `1.0.0`
+**Version**: `3.0.0`
 
-**Publication Date**: `2025-01-16` (or your upload date)
+**Publication Date**: `2026-12-15` (or your upload date)
+
+**Version DOI**: `10.5281/zenodo.25255219` (reserved on Zenodo, entered in README and CITATION.cff before publishing)
+
+**Version notes (3.0.0)**:
+```
+- PDFs are sent as Base64 inside the OCR request; no upload to the Mistral Files API any more
+- mistral_files.py: list and delete PDFs that versions up to 2.1.0 left in the Mistral workspace
+- Change at Mistral: Zero Data Retention, formerly offered for OCR by default, now has to be requested
+- Large PDFs are split by size as well as by page count
+```
 
 **Upload Type**: `Software`
 
@@ -154,12 +197,18 @@ Before uploading to Zenodo:
 - [x] Update `README.md` GitHub URLs with your username
 - [x] Verify all placeholder text is replaced (search for `YOUR-`)
 - [ ] Test the pipeline on a clean system (fresh virtual environment)
-- [ ] Create ZIP archive:
+- [ ] Create ZIP archive from the committed files only (`git archive` leaves out
+  `.env` with the API key, scans in `data/input/`, OCR results and everything
+  else that is not committed; `.gitattributes` also excludes the tracking DB
+  backups in `data/tracking/`):
   ```bash
-  cd /path/to/parent/directory
-  zip -r ocr-mistral-periodicals-v1.0.0.zip ocr-zeitschriften-mistral-public/ -x "*.git*" "*__pycache__*" "*.pyc" "*.DS_Store"
+  # in the repository root, after committing
+  git archive --format=zip --prefix=ocr-zeitschriften-mistral-public/ \
+      -o ocr-mistral-periodicals-v3.0.0.zip HEAD:ocr-zeitschriften-mistral-public
   ```
-- [ ] Verify ZIP contents (no .git, no large files, no sensitive data)
+  Do NOT zip the working folder directly: it contains `.env` (API key),
+  copyrighted scans and OCR output.
+- [ ] Verify ZIP contents (`unzip -l ...`: no .env, no *.db, no PDFs, no data except .gitkeep/README)
 - [ ] File size < 50 GB (Zenodo limit)
 - [ ] Review README for clarity and completeness
 
@@ -177,7 +226,7 @@ After receiving DOI from Zenodo:
    - Replace `10.5281/zenodo.XXXXXX` with actual DOI
 
 3. **GitHub Release** (if using GitHub):
-   - Create GitHub release with tag `v1.0.0`
+   - Create GitHub release with tag `v3.0.0`
    - Link to Zenodo DOI in release notes
 
 4. **Documentation**:
@@ -195,7 +244,7 @@ This software package provides a complete, reproducible OCR workflow for digitiz
 
 IMPORTANT NOTES:
 - Requires Mistral AI API key (sign up at console.mistral.ai)
-- API usage is not free (~$1 USD per 1000 pages as of Jan 2025)
+- API usage is not free ($4 USD per 1000 pages for OCR 4 as of June 2026)
 - No sample data included to avoid copyright issues
 - Tested with Python 3.8+ on Linux, macOS, and Windows
 - For questions or bug reports, please open a GitHub issue
@@ -216,4 +265,4 @@ If Zenodo is not suitable, consider:
 
 ---
 
-**Last Updated**: 2025-11-16
+**Last Updated**: 2026-12-15

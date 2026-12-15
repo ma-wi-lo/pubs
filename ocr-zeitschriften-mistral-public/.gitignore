@@ -8,6 +8,8 @@ data/input/*
 data/output/*
 data/tracking/*.db
 data/tracking/*.log
+data/tracking/*.csv
+data/crosscheck/
 
 # Keep directory structure
 !data/input/.gitkeep
